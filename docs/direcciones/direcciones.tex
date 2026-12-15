@@ -1,0 +1,114 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\usepackage{lmodern,xcolor}
+\usepackage[margin=22mm]{geometry}
+\usepackage[hidelinks]{hyperref}
+\definecolor{azul}{HTML}{17466A}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{2pt}
+\newcommand{\tema}[2]{\par\medskip{\large\bfseries\color{azul}#1}\par
+  {\small Guion #2}\par}
+\newcommand{\refcodigo}[3]{\par\textbf{#1}\par\nobreak
+  {\small\texttt{\detokenize{#2}}\quad #3\par}}
+\newcommand{\ponente}[2]{\section*{Ponente #1 \enspace\textcolor{azul}{#2}}}
+\begin{document}
+{\Large\bfseries Rutas ciclistas sobre OpenStreetMap\par}
+\ponente{1}{Datos de la red y programación orientada a objetos}
+Las rutas parten de la raíz de \texttt{Proyecto\_Final\_POO}. Los números junto a cada archivo indican líneas del código fuente. Las referencias del guion siguen su numeración de secciones. La diapositiva 1 es la portada y no contiene código.
+
+\tema{2. Coordenadas, zona de consulta y red}{1.1 y 1.2}
+\refcodigo{Coordinate y BoundingBox.from\_points}{src/app/domain/models.py}{24--44 y 66--115}
+\refcodigo{Settings y los parámetros del viaje}{src/app/config.py}{40 en adelante}
+\refcodigo{GraphCache y la reutilización de la red}{src/app/services/cache.py}{25 en adelante}
+
+\tema{3. Composición y proveedores}{1.2 y 1.3}
+\refcodigo{RoutePlanner.\_\_init\_\_ y llamada a load\_graph}{src/app/services/planner.py}{35--48 y 106}
+La diapositiva muestra las asignaciones de las líneas 45--47.
+\refcodigo{GraphProvider y su método abstracto load\_graph}{src/app/providers/base.py}{13 y 29--34}
+\refcodigo{OsmnxProvider y carga de la red}{src/app/providers/osmnx_provider.py}{20 y 57}
+\refcodigo{OverpassProvider y carga de la red}{src/app/providers/overpass_provider.py}{175 y 235}
+\refcodigo{GraphProviderFactory.create}{src/app/providers/factory.py}{12 y 16}
+\refcodigo{PathFinderFactory.create}{src/app/routing/factory.py}{10 y 14}
+
+\tema{4. Polimorfismo y herencia}{1.4 y 1.5}
+\refcodigo{CostProfile.edge\_cost y ShortestProfile.edge\_cost}{src/app/routing/profile.py}{31, 39--40, 48 y 80--84}
+\refcodigo{BikeFriendlyProfile.edge\_cost}{src/app/routing/profile.py}{101 y 156--165}
+\refcodigo{PathFinder, bind y find\_path}{src/app/routing/base.py}{26, 51 y 61--62}
+\refcodigo{AStarPathFinder, find\_path, edge\_cost y prioridad}{src/app/routing/astar.py}{18, 26, 70, 77 y 95--96}
+\refcodigo{DijkstraPathFinder y su método \_heuristic}{src/app/routing/dijkstra.py}{9 y 17--18}
+\refcodigo{RoutePlanner enlaza el buscador y pide el camino}{src/app/services/planner.py}{118 y 121}
+
+\clearpage
+\ponente{2}{Coste y búsqueda}
+\tema{5. Avenida directa o ciclovía}{2.1 y 2.2}
+\refcodigo{ShortestProfile.edge\_cost y longitud de vías permitidas}{src/app/routing/profile.py}{80--84}
+\refcodigo{BikeFriendlyProfile, factores y cálculo del coste}{src/app/routing/profile.py}{101--121 y 156--165}
+El fragmento del guion corresponde a las líneas 156--165. El perfil devuelve infinito para una vía prohibida. El ejemplo compara la avenida de 100 m con dos tramos de ciclovía de 60 m.
+
+\tema{6. Cola de prioridad y estimación del coste}{2.1 y 2.3}
+\refcodigo{AStarPathFinder.find\_path y cálculo de la prioridad}{src/app/routing/astar.py}{69--78}
+\refcodigo{AStarPathFinder.\_heuristic}{src/app/routing/astar.py}{95--96}
+\refcodigo{heuristic\_m y distancia al destino}{src/app/routing/geo.py}{36 en adelante}
+\refcodigo{DijkstraPathFinder.\_heuristic devuelve cero}{src/app/routing/dijkstra.py}{17--18}
+
+\tema{7. Exploración de A, X y B}{2.3}
+\refcodigo{Coste provisional y actualización del nodo anterior}{src/app/routing/astar.py}{69--78}
+La diapositiva aplica el mismo bucle del guion. El valor 50 es la estimación del ejemplo para \(X\). El segundo tramo mide 60 m.
+
+\tema{8. Reconstrucción del camino}{2.4}
+\refcodigo{AStarPathFinder.\_reconstruct y consulta de came\_from}{src/app/routing/astar.py}{113--126}
+La línea 117 recupera el nodo anterior y el tramo elegido. La línea 125 invierte el recorrido.
+\refcodigo{edge\_length\_m y longitud física del tramo}{src/app/routing/geo.py}{23--35}
+
+\clearpage
+\ponente{3}{Planificación}
+\tema{9. Preparación de la red}{3.1 y 3.2}
+\refcodigo{RoutePlanner, configuración y cálculo de la zona}{src/app/services/planner.py}{35--49 y 71--81}
+\refcodigo{prefetch, \_PreparedRoute y reutilización en \_plan}{src/app/services/planner.py}{27--34, 82--88 y 97--112}
+El planificador comprueba la zona para reutilizar la red y ambos puntos para reutilizar los ajustes.
+
+\tema{10. Nodos de salida y llegada}{3.2 y 3.2.1}
+\refcodigo{RoutePlanner.\_snap\_endpoints y tramos permitidos}{src/app/services/planner.py}{203--217}
+\refcodigo{GraphProvider.nearest\_node}{src/app/providers/base.py}{37 en adelante}
+\refcodigo{RoutePlanner.\_check\_max\_snap y límite de distancia}{src/app/services/planner.py}{227 en adelante}
+
+\tema{11. Búsqueda y extremos alternativos}{3.3}
+\refcodigo{RoutePlanner.plan\_with\_alternatives y \_plan}{src/app/services/planner.py}{93--97 y 113--122}
+Las líneas 118 y 121 corresponden a las dos llamadas de la diapositiva.
+\refcodigo{PathFinder.bind y PathFinder.find\_path}{src/app/routing/base.py}{51--62}
+\refcodigo{Reintentos y cambio de extremos}{src/app/services/planner.py}{123--170}
+\refcodigo{retry\_pairs y explain\_no\_route}{src/app/services/diagnostics.py}{22 y 76}
+
+\tema{12. Duración, coordenadas y resultado}{3.3, 3.3.1 y 3.3.2}
+\refcodigo{RoutePlanner.\_plan construye RouteResult}{src/app/services/planner.py}{171--177}
+La línea 172 divide los metros entre la velocidad en metros por segundo.
+\refcodigo{RouteResult y sus campos}{src/app/domain/models.py}{160--182}
+\refcodigo{node\_coordinate y posición de cada nodo}{src/app/routing/geo.py}{13--22}
+
+\clearpage
+\ponente{4}{Interfaces y distribución}
+\tema{13. Del camino a las coordenadas}{4.1}
+\refcodigo{Creación de geometry a partir de los nodos}{src/app/services/planner.py}{173}
+\refcodigo{RouteResult.nodes y RouteResult.geometry}{src/app/domain/models.py}{160--182}
+El guion ilustra el dibujo con \(A\to C\to D\). La presentación conserva \(A\to X\to B\) para seguir el ejemplo del ponente 2.
+
+\tema{14. Aplicación web y mapa interactivo}{4.2}
+\refcodigo{Entrada de streamlit run y StreamlitApp.\_calculate}{src/app/ui/streamlit_app.py}{346--373}
+El comando del guion inicia este archivo. La línea 352 solicita la ruta y la 373 conserva el resultado en la sesión.
+\refcodigo{MapRenderer.render y folium.PolyLine}{src/app/ui/map_renderer.py}{31--39}
+La línea 32 prepara las coordenadas que muestra la diapositiva.
+
+\tema{15. Terminal y exportación de imagen}{4.3}
+\refcodigo{Entrada del comando python -m app}{src/app/__main__.py}{1--8}
+\refcodigo{CliApp.run, creación de objetos, precarga y cálculo}{src/app/ui/cli.py}{75--83}
+Las líneas 81 y 83 muestran la precarga y la solicitud de ruta. Las opciones \texttt{--plot-out} y \texttt{--no-show} controlan la salida de la imagen.
+\refcodigo{RouteRenderer y dibujo de la ruta con Matplotlib}{src/app/visualization/plotter.py}{61, 93 y 152}
+
+\tema{16. Empaquetado y arranque en Windows}{4.4, 4.4.1 y 4.4.2}
+\refcodigo{Construcción con PyInstaller (PowerShell)}{scripts/compilar_windows.ps1}{1--16}
+El guion reproduce una versión anterior de las líneas 1--15. El script actual define el nombre en la línea 7 y genera \texttt{RutasCiclistas-Windows.exe}. El guion indica \texttt{RutasCiclistas.exe}.
+\refcodigo{Archivo web incorporado al ejecutable}{src/app/ui/streamlit_app.py}{clase StreamlitApp, línea 93}
+\refcodigo{Arranque, servidor local y reutilización de la instancia}{scripts/desktop_entry.py}{36, 62, 85, 123 y 157}
+\end{document}

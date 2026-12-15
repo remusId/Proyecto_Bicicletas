@@ -70,94 +70,218 @@ Una vez delimitada la zona, el programa necesita solicitar sus calles y encontra
 
 La fábrica toma una decisión al inicio según la configuración. Después el planificador usa los métodos del contrato. Elegir el objeto concreto y usarlo son operaciones distintas. El polimorfismo se ve en la segunda, cuando la misma llamada ejecuta el método del proveedor elegido.
 
-\subsection{Validación de los datos de entrada}
+\subsection{Clases de soporte y clases principales}
 
-\texttt{domain/models.py} define el vocabulario de la aplicación. \texttt{Coordinate} representa un punto, \texttt{BoundingBox} delimita la zona que se va a descargar y \texttt{RouteResult} lleva la ruta y sus métricas a las interfaces. Si el mapa, la terminal y el proveedor usan el mismo objeto \texttt{Coordinate}, pueden contar con las mismas reglas sobre latitud y longitud.
+\textbf{¿Qué objetos representan el viaje?} Una clase define los atributos y las operaciones de sus instancias. Plaza Norte y la UNI son dos instancias de \texttt{Coordinate}. Cada una guarda sus propios valores de \texttt{lat} y \texttt{lon}. La clase encapsula la validación y rechaza, por ejemplo, una latitud de 120 grados. Una vez creado el punto, sus atributos quedan protegidos frente a reasignaciones.
 
-\textbf{Antes del fragmento (líneas 1--35).} El módulo importa herramientas matemáticas y define la función para medir distancias geográficas. Después declara \texttt{Coordinate} como una \texttt{dataclass} congelada. El constructor generado asigna los campos y llama a \texttt{\_\_post\_init\_\_}. Las primeras líneas de ese método intentan convertir ambos campos a \texttt{float} y traducen un fallo de conversión en un mensaje de validación.
+\texttt{BoundingBox.from\_points} toma ambos puntos y añade un margen en metros que convierte a grados. La caja resultante delimita la descarga. Al final del viaje, \texttt{RouteResult} reúne los nodos, la geometría, la distancia y la duración estimada.
 
-En la línea 36 ya existen dos números, \texttt{lat} y \texttt{lon}. Falta verificar que tengan un valor geográfico válido. Por ejemplo, \texttt{float} puede aceptar un texto que represente infinito, de modo que convertir primero y validar después cubre dos problemas distintos. Las asignaciones finales guardan los números normalizados durante la inicialización de la instancia congelada.
+\textbf{¿Qué clases preparan el cálculo?} \texttt{Settings} reúne los ajustes, como el margen y el área máxima. \texttt{GraphCache} permite reutilizar redes. Las fábricas \texttt{GraphProviderFactory} y \texttt{PathFinderFactory} crean el proveedor y el buscador elegidos. Estas clases apoyan el cálculo.
 
-\par\medskip
-\noindent\begin{minipage}{\linewidth}
-{\footnotesize\nolinkurl{src/app/domain/models.py} · líneas 36--43.\par}
+\subsubsection{RoutePlanner y la composición de objetos}
+
+El núcleo del cálculo reúne al planificador, los proveedores, los perfiles de coste y los buscadores. Los fragmentos siguientes conservan la numeración de los archivos originales. Los saltos entre bloques omiten líneas ajenas al ejemplo.
+
+{\footnotesize\nolinkurl{src/app/services/planner.py} · líneas 35--48.\par}
 \nopagebreak[4]
-\begin{Codigo}[firstnumber=36]
-        if not isfinite(lat) or not isfinite(lon):
-            raise ValueError("La latitud y la longitud deben ser finitas.")
-        if not -90.0 <= lat <= 90.0:
-            raise ValueError("La latitud debe estar entre -90 y 90.")
-        if not -180.0 <= lon <= 180.0:
-            raise ValueError("La longitud debe estar entre -180 y 180.")
-        object.__setattr__(self, "lat", lat)
-        object.__setattr__(self, "lon", lon)
-\end{Codigo}
-\end{minipage}\par
+\begin{Codigo}[firstnumber=35]
+class RoutePlanner:
+    """Compone proveedor, perfil y buscador para obtener una ``RouteResult``."""
 
-\textbf{Encapsulación.} Durante la construcción, el objeto comprueba que sus coordenadas sean finitas y estén dentro de rango. Normaliza los dos atributos y, como la clase está congelada, quedan protegidos frente a reasignaciones. Por ejemplo, una latitud de 120 grados se rechaza al crear el punto.
+    def __init__(
+        self,
+        provider: GraphProvider,
+        profile: CostProfile,
+        pathfinder: PathFinder,
+        settings: Settings,
+    ) -> None:
+        self._provider = provider
+        self._profile = profile
+        self._pathfinder = pathfinder
+        self._settings = settings
+\end{Codigo}
+
+El constructor recibe objetos que ya existen y guarda sus referencias. Esto permite combinar, por ejemplo, el proveedor de Overpass con el perfil ciclista y el buscador A*. Los tipos de los parámetros indican qué operaciones puede pedir el planificador a cada objeto.
 
 \clearpage
-\subsection{Delimitación del área de descarga}
+\subsection{Herencia y polimorfismo en los proveedores}
 
-En el caso de estudio, Plaza Norte entra como \texttt{(-12.00630, -77.05879)} y la UNI como \texttt{(-12.01972, -77.04861)}. Cada par crea una instancia distinta de \texttt{Coordinate}. La caja usa los valores mínimos y máximos de los dos puntos y añade un margen para incluir calles por las que el recorrido podría desviarse.
+\texttt{GraphProvider} es una clase abstracta. El decorador \texttt{@abstractmethod} exige que los proveedores concretos implementen la operación de carga. Aquí vemos qué recibe y qué devuelve.
 
-\textbf{Antes del fragmento (líneas 1--104).} Después de declarar las coordenadas y sus operaciones, el módulo define \texttt{BoundingBox} con cuatro límites. Su método \texttt{from\_points} recibe dos objetos \texttt{Coordinate}, valida el margen y obtiene los mínimos y máximos de latitud y longitud. También rechaza una separación longitudinal mayor de 180 grados porque esta consulta necesita una sola caja.
-
-El fragmento parte de esos cuatro extremos. Todavía falta convertir a grados el margen configurado en metros y sumarlo. El constructor que se invoca al final vuelve a comprobar el orden y el rango de la caja resultante.
-
-\par\medskip
-\noindent\begin{minipage}{\linewidth}
-{\footnotesize\nolinkurl{src/app/domain/models.py} · líneas 105--115.\par}
+{\footnotesize\nolinkurl{src/app/providers/base.py} · línea 13.\par}
 \nopagebreak[4]
-\begin{Codigo}[firstnumber=105]
-        mid_lat = radians((min_lat + max_lat) / 2.0)
-        lat_pad = degrees(margin_m / EARTH_RADIUS_M)
-        lon_pad = degrees(margin_m / (EARTH_RADIUS_M * max(cos(mid_lat), 1e-6)))
-
-        south = max(-90.0, min_lat - lat_pad)
-        north = min(90.0, max_lat + lat_pad)
-        west = min_lon - lon_pad
-        east = max_lon + lon_pad
-        if west < -180.0 or east > 180.0:
-            raise ValueError("El área cruza el meridiano 180; elige puntos más cercanos.")
-        return cls(south=south, west=west, north=north, east=east)
+\begin{Codigo}[firstnumber=13]
+class GraphProvider(ABC):
 \end{Codigo}
-\end{minipage}\par
+{\footnotesize\nolinkurl{src/app/providers/base.py} · líneas 29--34.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=29]
+    @abstractmethod
+    def load_graph(
+        self,
+        bbox: BoundingBox,
+        profile: str = "bike",
+    ) -> nx.MultiDiGraph:
+\end{Codigo}
 
-\texttt{lat\_pad} y \texttt{lon\_pad} convierten el margen de metros a grados, la unidad que se utiliza en la consulta. La longitud se corrige con la latitud media porque un grado de longitud cubre menos metros al alejarse del ecuador. El constructor de la caja comprueba que sus límites estén ordenados.
+\textbf{Herencia.} El nombre entre paréntesis indica la clase base. Los dos proveedores heredan el contrato de \texttt{GraphProvider} e implementan tanto \texttt{load\_graph} como \texttt{nearest\_node}.
+
+{\footnotesize\nolinkurl{src/app/providers/osmnx_provider.py} · línea 20.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=20]
+class OsmnxProvider(GraphProvider):
+\end{Codigo}
+{\footnotesize\nolinkurl{src/app/providers/overpass_provider.py} · línea 175.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=175]
+class OverpassProvider(GraphProvider):
+\end{Codigo}
+
+\texttt{OsmnxProvider} usa OSMnx para obtener y proyectar la red. \texttt{OverpassProvider} consulta las vías y sus nodos directamente y construye las aristas según los sentidos permitidos.
+
+\textbf{Polimorfismo.} Cuando el planificador necesita cargar la red, ejecuta esta llamada.
+
+{\footnotesize\nolinkurl{src/app/services/planner.py} · línea 106.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=106]
+            graph = self._provider.load_graph(bbox, profile=self._profile.name)
+\end{Codigo}
+
+Python elige la implementación según el objeto guardado en \texttt{self.\_provider}. Aunque cambiemos de proveedor, el planificador recibe un multigrafo dirigido y puede continuar con el ajuste del origen y el destino a la red.
 
 \clearpage
-\subsection{Adquisición de la red y selección del proveedor}
+\setlength{\parskip}{2pt}
+\fvset{listparameters={\setlength{\topsep}{3pt}\setlength{\partopsep}{0pt}}}
+\subsection{Dos implementaciones de un mismo método de coste}
 
-\texttt{providers/base.py} define dos operaciones: obtener el grafo y ajustar una coordenada al nodo más cercano. Una caja de Lima puede cargarse con OSMnx o con una consulta directa a Overpass. En ambos casos el planificador recibe una red dirigida con nodos, aristas y sentidos de circulación.
+La clase abstracta \texttt{CostProfile} define cómo consultar el coste de una arista. Cada subclase decide cómo calcularlo a partir de sus atributos.
 
-\textbf{Antes del fragmento (líneas 1--22).} El módulo importa los dos proveedores, el tipo común, la caché y la configuración. La clase \texttt{GraphProviderFactory} expone el método de clase \texttt{create}. Recibe tres datos: el nombre del proveedor, un objeto de caché y los ajustes. Su tipo de retorno es \texttt{GraphProvider}, que es lo que espera quien solicita el proveedor.
-
-En la primera línea mostrada se normaliza el nombre para que las mayúsculas y los espacios externos no cambien la selección. Las opciones que siguen construyen el objeto y le pasan la configuración que necesita. En ese punto se prepara el proveedor. La descarga ocurre cuando se llama a \texttt{load\_graph}.
-
-\par\medskip
-\noindent\begin{minipage}{\linewidth}
-{\footnotesize\nolinkurl{src/app/providers/factory.py} · líneas 23--34.\par}
+{\footnotesize\nolinkurl{src/app/routing/profile.py} · línea 31.\par}
 \nopagebreak[4]
-\begin{Codigo}[firstnumber=23]
-        normalized = name.strip().lower()
-        if normalized == "osmnx":
-            return OsmnxProvider(
-                cache,
-                network_type=settings.network_type,
-                use_cache=settings.use_cache,
-                user_agent=settings.user_agent,
-                requests_timeout_s=settings.overpass_timeout_s,
-                retries=settings.overpass_retries,
-            )
-        if normalized == "overpass":
-            return OverpassProvider.from_settings(cache, settings)
+\begin{Codigo}[firstnumber=31]
+class CostProfile(ABC):
 \end{Codigo}
-\end{minipage}\par
+{\footnotesize\nolinkurl{src/app/routing/profile.py} · líneas 39--40.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=39]
+    @abstractmethod
+    def edge_cost(self, edge_data: Mapping[str, Any]) -> float:
+\end{Codigo}
 
-\textbf{Abstracción, herencia y polimorfismo.} La fábrica usa el nombre para crear el proveedor concreto. Ambos proveedores derivan de \texttt{GraphProvider}. Cuando el planificador llama a \texttt{load\_graph}, el objeto elegido ejecuta su propia implementación. 
+\textbf{Distancia.} Para un tramo permitido, \texttt{ShortestProfile} devuelve la longitud en metros.
 
-\textbf{Grafo resultante.} El proveedor recibe la caja para obtener la red y devuelve un grafo. En ese grafo, una intersección puede representarse como un nodo y un tramo entre nodos como una arista. Una calle de sentido único puede permitir \(A\to B\) sin permitir \(B\to A\). También pueden existir dos aristas distintas entre el mismo par de nodos. El buscador necesitará revisar cada salida y el perfil decidirá cuáles tienen un coste válido.
+{\footnotesize\nolinkurl{src/app/routing/profile.py} · línea 48.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=48]
+class ShortestProfile(CostProfile):
+\end{Codigo}
+{\footnotesize\nolinkurl{src/app/routing/profile.py} · líneas 80--84.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=80]
+    def edge_cost(self, edge_data: Mapping[str, Any]) -> float:
+        """Devuelve la longitud si la vía es ciclable."""
+        if self._forbidden(edge_data):
+            return math.inf
+        return _edge_length(edge_data)
+\end{Codigo}
 
-El grafo adquirido contiene las aristas y sus atributos. Estos datos son la entrada para los perfiles de coste y los algoritmos del tema 2.
+\textbf{Preferencia ciclista.} \texttt{BikeFriendlyProfile} usa la etiqueta \texttt{highway} para elegir un multiplicador. Ambos perfiles devuelven infinito si la vía está prohibida.
+
+{\footnotesize\nolinkurl{src/app/routing/profile.py} · línea 101.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=101]
+class BikeFriendlyProfile(CostProfile):
+\end{Codigo}
+{\footnotesize\nolinkurl{src/app/routing/profile.py} · líneas 156--165.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=156]
+    def edge_cost(self, edge_data: Mapping[str, Any]) -> float:
+        """Aplica el multiplicador del tipo de vía a la longitud."""
+        if self._forbidden(edge_data):
+            return math.inf
+        length = _edge_length(edge_data)
+        if not math.isfinite(length):
+            return math.inf
+        highway = _tag_text(edge_data.get("highway"))
+        multiplier = self._multipliers.get(highway, self._multipliers["_default"])
+        return length * multiplier
+\end{Codigo}
+
+\textbf{¿Dónde se observa el polimorfismo?} Dentro de la búsqueda, A* consulta al perfil activo con una única instrucción.
+
+{\footnotesize\nolinkurl{src/app/routing/astar.py} · línea 70.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=70]
+                edge_cost = profile.edge_cost(edge_data)
+\end{Codigo}
+
+Para una calle residencial permitida de 100 metros, el primer perfil devuelve 100 y el segundo devuelve \(100 \times 1{,}08 = 108\). Cambia el coste que compara el buscador. La calle sigue midiendo 100 metros.
+
+\clearpage
+\subsection{Cómo Dijkstra reutiliza la búsqueda de A*}
+
+\texttt{PathFinder} declara la operación de búsqueda. \texttt{AStarPathFinder} la implementa y devuelve un \texttt{PathSearchResult} con los datos del camino encontrado.
+
+{\footnotesize\nolinkurl{src/app/routing/base.py} · línea 26.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=26]
+class PathFinder(ABC):
+\end{Codigo}
+{\footnotesize\nolinkurl{src/app/routing/base.py} · líneas 61--62.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=61]
+    @abstractmethod
+    def find_path(self, origin: NodeId, dest: NodeId) -> PathSearchResult:
+\end{Codigo}
+{\footnotesize\nolinkurl{src/app/routing/astar.py} · línea 18.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=18]
+class AStarPathFinder(PathFinder):
+\end{Codigo}
+{\footnotesize\nolinkurl{src/app/routing/astar.py} · línea 26.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=26]
+    def find_path(self, origin: NodeId, dest: NodeId) -> PathSearchResult:
+\end{Codigo}
+{\footnotesize\nolinkurl{src/app/routing/astar.py} · línea 77.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=77]
+                    priority = tentative + self._heuristic(neighbor, destination, scale)
+\end{Codigo}
+{\footnotesize\nolinkurl{src/app/routing/astar.py} · líneas 95--96.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=95]
+    def _heuristic(self, node: NodeId, destination: Coordinate, scale: float) -> float:
+        return heuristic_m(self.graph, node, destination, scale)
+\end{Codigo}
+
+En la línea 77, \texttt{tentative} es el coste acumulado hasta el vecino. A* suma una estimación del coste restante para decidir qué nodo explorar primero. La llamada a \texttt{self.\_heuristic} permite cambiar esa estimación en una subclase.
+
+{\footnotesize\nolinkurl{src/app/routing/dijkstra.py} · línea 9.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=9]
+class DijkstraPathFinder(AStarPathFinder):
+\end{Codigo}
+{\footnotesize\nolinkurl{src/app/routing/dijkstra.py} · líneas 17--18.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=17]
+    def _heuristic(self, node: NodeId, destination: Coordinate, scale: float) -> float:
+        return 0.0
+\end{Codigo}
+
+\textbf{Sobrescritura.} \texttt{DijkstraPathFinder} hereda \texttt{find\_path} de A* y redefine \texttt{\_heuristic}. Cuando el objeto es de tipo Dijkstra, la línea 77 suma cero. La prioridad depende únicamente del coste acumulado.
+
+\textbf{Vuelta al planificador.} \texttt{bind} prepara el buscador con la red y el perfil. En el tema 2 veremos cómo ambos influyen en la búsqueda entre los nodos elegidos.
+
+{\footnotesize\nolinkurl{src/app/services/planner.py} · línea 118.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=118]
+        finder = self._pathfinder.bind(graph, self._profile)
+\end{Codigo}
+{\footnotesize\nolinkurl{src/app/services/planner.py} · línea 121.\par}
+\nopagebreak[4]
+\begin{Codigo}[firstnumber=121]
+            search = finder.find_path(origin_node, dest_node)
+\end{Codigo}
+
 \end{document}

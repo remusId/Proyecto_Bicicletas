@@ -1,0 +1,295 @@
+% Compilación desde esta carpeta: pdflatex -halt-on-error rutas_ciclistas.tex
+% Ejecutar dos veces para actualizar el índice y la numeración.
+\newcommand{\DoNotLoadEpstopdf}{} % La presentación prescinde de figuras EPS.
+\documentclass[aspectratio=169,11pt]{beamer}
+\usetheme{CambridgeUS}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish,es-nodecimaldot]{babel}
+\setbeamertemplate{navigation symbols}{}
+
+\title[Rutas ciclistas con A*]{Rutas ciclistas sobre OpenStreetMap}
+\subtitle{De Plaza Norte a la UNI en bicicleta}
+\author[Proyecto Final de POO]{Proyecto Final de Programación Orientada a Objetos}
+\date{}
+
+\begin{document}
+
+% Ponente 1 · Diapositivas 1--4 (incluida la portada)
+\begin{frame}
+  \titlepage
+  \vspace{-5em}
+  \begin{center}
+    {\small\textbf{Integrantes:}}\par
+    \vspace{0.4em}
+    {\footnotesize
+      \begin{tabular}{@{}c@{\qquad\qquad}c@{}}
+        Morales Carlos & Alejos Patrick \\[0.65em]
+        Meneses Julio & Cuya Edgar
+      \end{tabular}%
+    }
+  \end{center}
+\end{frame}
+
+\section{Datos de la red}
+
+\begin{frame}
+  \frametitle{¿Qué calles conectan Plaza Norte con la UNI?}
+  Queremos comparar el camino más corto con otro que favorezca las ciclovías para llegar a la Universidad Nacional de Ingeniería (UNI).
+  \begin{block}{De dos puntos a una red de calles}
+    \begin{enumerate}
+      \item \texttt{Coordinate} valida la latitud y la longitud de cada punto.
+      \item \texttt{BoundingBox} añade un margen para incluir posibles desvíos.
+      \item El proveedor obtiene de OpenStreetMap los puntos de la red
+      (\textbf{nodos}) y los tramos con sentido de circulación (\textbf{aristas}).
+    \end{enumerate}
+  \end{block}
+  Primero veremos cómo colaboran las clases. Después compararemos rutas, planificaremos el viaje y mostraremos el resultado.
+\end{frame}
+
+\begin{frame}[fragile]
+  \frametitle{RoutePlanner reúne tres objetos para calcular la ruta}
+  El planificador recibe los objetos en su constructor y les delega tareas. Esta forma de organizar las clases se llama \textbf{composición}.
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \begin{block}{Constructor de \texttt{RoutePlanner}}
+\small
+\begin{verbatim}
+self._provider = provider
+self._profile = profile
+self._pathfinder = pathfinder
+\end{verbatim}
+    \end{block}
+    \column{0.49\textwidth}
+    \begin{block}{Responsabilidades}
+      El proveedor obtiene la red.\\
+      El perfil valora cada tramo.\\
+      El buscador elige el camino.
+    \end{block}
+  \end{columns}
+  \medskip
+  \texttt{OsmnxProvider} y \texttt{OverpassProvider} heredan de \texttt{GraphProvider}. Ambos ofrecen \texttt{load\_graph}, así que podemos cambiar el proveedor sin modificar la llamada del planificador.
+\end{frame}
+
+\begin{frame}[fragile]
+  \frametitle{¿Qué cambia al elegir otro perfil o buscador?}
+  \begin{block}{Polimorfismo en el coste de cada tramo}
+\small
+\begin{verbatim}
+edge_cost = profile.edge_cost(edge_data)
+\end{verbatim}
+    Dos clases heredan de \texttt{CostProfile}. Ante la misma llamada,
+    \texttt{ShortestProfile} usa la longitud y \texttt{BikeFriendlyProfile} también considera el tipo de vía.
+  \end{block}
+  \begin{block}{Herencia en la búsqueda}
+\small
+\begin{verbatim}
+class DijkstraPathFinder(AStarPathFinder):
+\end{verbatim}
+    Dijkstra hereda \texttt{find\_path} de A* y redefine \texttt{\_heuristic} para que la estimación del coste restante sea cero.
+  \end{block}
+  ¿Cuándo conviene recorrer más metros para usar una ciclovía?
+\end{frame}
+
+% Ponente 2 · Diapositivas 5--8
+\section{Coste y búsqueda}
+
+\begin{frame}
+  \frametitle{Una avenida de 100 m o una ciclovía de 120 m}
+  En este ejemplo, dos caminos unen \(A\) y \(B\). El perfil ciclista multiplica la longitud de cada tramo por un factor según el tipo de vía.
+  \begin{center}
+    \begin{tabular}{@{}lrr@{}}
+      \textbf{Camino} & \textbf{Distancia} & \textbf{Coste ciclista}\\
+      \hline
+      Avenida \(A\to B\) & \(100\) m & \(100\times1{,}55=155\)\\
+      Ciclovía \(A\to X\to B\) & \(60+60=120\) m & \(120\times1{,}00=120\)
+    \end{tabular}
+  \end{center}
+  \begin{block}{El criterio cambia la elección}
+    Por distancia gana la avenida. Con el perfil ciclista gana la ciclovía, aunque añade 20 metros.
+  \end{block}
+  Si el perfil prohíbe un tramo, le asigna coste infinito y el buscador lo descarta.
+\end{frame}
+
+\begin{frame}
+  \frametitle{¿Qué nodo se explora primero?}
+  Una \textbf{cola de prioridad} guarda los nodos pendientes. El buscador extrae primero el que tiene el valor más bajo.
+  \begin{columns}[T,onlytextwidth]
+    \column{0.49\textwidth}
+    \begin{block}{A* usa \(f=g+h\)}
+      \(g\) es el coste acumulado.\\[0.4em]
+      \(h\) estima lo que falta según la distancia directa al destino y el perfil.
+    \end{block}
+    \column{0.47\textwidth}
+    \begin{block}{Dijkstra usa \(g\)}
+      Como \(h=0\), solo importa cuánto cuesta llegar desde el origen a cada nodo pendiente.
+    \end{block}
+  \end{columns}
+  \medskip
+  Si el buscador descubre una llegada más barata, actualiza el coste y guarda desde qué nodo llegó.
+\end{frame}
+
+\begin{frame}
+  \frametitle{A* encuentra una llegada más barata a B}
+  Con el perfil ciclista, salir de \(A\) por la avenida cuesta 155. Llegar a \(X\) por la ciclovía cuesta 60.
+  \begin{block}{Primera decisión con una estimación de 50 desde \(X\)}
+    \centering
+    \(f(X)=60+50=110\qquad f(B)=155+0=155\)
+  \end{block}
+  \begin{enumerate}
+    \item A* explora \(X\) primero porque \(110<155\).
+    \item Desde \(X\), el tramo real hasta \(B\) cuesta 60.
+    \item El coste para llegar a \(B\) baja de 155 a \(60+60=120\).
+  \end{enumerate}
+  El buscador guarda \(X\) como paso anterior a \(B\).
+\end{frame}
+
+\begin{frame}[fragile]
+  \frametitle{Del destino al origen para reconstruir el camino}
+  En \texttt{\_reconstruct}, el buscador parte de \(B\) y consulta el nodo anterior y los datos del tramo elegido.
+  \begin{block}{Una consulta por cada paso hacia atrás}
+\begin{verbatim}
+previous, edge_data = came_from[current]
+\end{verbatim}
+  \end{block}
+  \begin{itemize}
+    \item Al retroceder obtiene \(B\to X\to A\) y suma las longitudes reales.
+    \item Al invertir la lista recupera \(A\to X\to B\), un recorrido de 120 m.
+  \end{itemize}
+  En Lima partimos de coordenadas. ¿Cómo elegimos los nodos que representan Plaza Norte y la UNI?
+\end{frame}
+
+% Ponente 3 · Diapositivas 9--12
+\section{Planificación}
+
+\begin{frame}
+  \frametitle{RoutePlanner prepara la red para el viaje en Lima}
+  Antes de buscar el camino, \texttt{prefetch} carga la red y puede dejar elegidos los nodos de salida y llegada. Llamamos \textbf{precarga} a este trabajo anticipado.
+  \begin{block}{¿Qué puede reutilizar el planificador?}
+    \begin{itemize}
+      \item Si la zona coincide, reutiliza la red.
+      \item Si también coinciden ambos puntos, reutiliza los nodos elegidos.
+      \item Si cambia un punto dentro de la misma zona, vuelve a elegir los nodos.
+    \end{itemize}
+  \end{block}
+  Para elegirlos importa tanto la distancia como el sentido de las calles.
+\end{frame}
+
+\begin{frame}
+  \frametitle{¿Podemos salir de un punto y llegar al otro?}
+  \texttt{RoutePlanner} revisa los tramos que el perfil permite y separa los nodos en dos grupos.
+  \begin{columns}[T,onlytextwidth]
+    \column{0.48\textwidth}
+    \begin{block}{Salida de Plaza Norte}
+      Entre los nodos con alguna salida permitida, busca el más cercano al origen.
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{Llegada a la UNI}
+      Entre los nodos con alguna entrada permitida, busca el más cercano al destino.
+    \end{block}
+  \end{columns}
+  \medskip
+  El planificador mide la distancia desde cada punto hasta su nodo y comprueba el límite configurado, si existe.
+
+  \medskip
+  Aun así, puede que esos dos nodos no estén conectados.
+\end{frame}
+
+\begin{frame}[fragile]
+  \frametitle{¿Qué ocurre si el primer intento falla?}
+  \begin{block}{Preparación y búsqueda en \texttt{RoutePlanner}}
+\small
+\begin{verbatim}
+finder = self._pathfinder.bind(graph, self._profile)
+...
+search = finder.find_path(origin_node, dest_node)
+\end{verbatim}
+  \end{block}
+  \begin{enumerate}
+    \item \texttt{bind} prepara el buscador con la red y el perfil.
+    \item Si \texttt{find\_path} no encuentra un camino, \texttt{plan\_with\_alternatives} puede probar otros pares de nodos.
+    \item Si cambia un extremo, el resultado incluye un aviso. La distancia hasta el nodo alternativo queda fuera de la ruta.
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}[fragile]
+  \frametitle{RouteResult reúne el camino y los datos del viaje}
+  El planificador calcula la duración con la distancia real y la velocidad media configurada.
+  \begin{block}{De metros a segundos}
+\begin{verbatim}
+duration_s = search.distance_m / speed_m_s
+\end{verbatim}
+    Por ejemplo, recorrer 3 km a 15 km/h toma 12 minutos.
+  \end{block}
+  \begin{itemize}
+    \item \texttt{nodes} conserva el orden del recorrido.
+    \item \texttt{geometry} contiene las coordenadas para dibujarlo.
+    \item Los avisos indican si se sustituyó algún extremo.
+  \end{itemize}
+  ¿Cómo usan estos mismos datos el mapa web y la terminal?
+\end{frame}
+
+% Ponente 4 · Diapositivas 13--16
+\section{Interfaces y distribución}
+
+\begin{frame}
+  \frametitle{Del orden de los nodos al dibujo de la ruta}
+  Los nombres \(A\), \(X\) y \(B\) indican el orden del recorrido. Para dibujarlo necesitamos saber dónde está cada punto.
+  \begin{block}{Cómo se forma la línea del mapa}
+    \begin{enumerate}
+      \item El planificador consulta la latitud y longitud de cada nodo.
+      \item Guarda las coordenadas en \texttt{RouteResult.geometry}.
+      \item El mapa une \(A\) con \(X\) y después \(X\) con \(B\).
+    \end{enumerate}
+  \end{block}
+  La aplicación puede mostrar esos datos en un mapa interactivo o guardarlos como una imagen fija.
+\end{frame}
+
+\begin{frame}[fragile]
+  \frametitle{La web conserva el resultado y dibuja la ruta}
+  En Streamlit elegimos Plaza Norte y la UNI. Al solicitar la ruta, \texttt{\_calculate} llama al planificador y guarda el resultado en la sesión.
+  \begin{block}{Coordenadas que \texttt{MapRenderer} entrega a Folium}
+\small
+\begin{verbatim}
+locations = [(point.lat, point.lon) for point in result.geometry]
+\end{verbatim}
+  \end{block}
+  \begin{itemize}
+    \item OpenStreetMap aporta el mapa de calles.
+    \item Folium traza la ruta sobre el mapa.
+    \item El panel usa ese mismo resultado para mostrar la distancia y la duración.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}[fragile]
+  \frametitle{La terminal muestra un resumen y permite guardar un PNG}
+  \texttt{CliApp} recibe las coordenadas y las opciones del viaje. Usa el mismo planificador que la interfaz web.
+  \begin{block}{Dos pasos en la terminal}
+\small
+\begin{verbatim}
+planner.prefetch(origin, dest)
+...
+result = planner.plan_with_alternatives(origin, dest)
+\end{verbatim}
+  \end{block}
+  \begin{itemize}
+    \item La terminal imprime la distancia, la duración y los nodos explorados.
+    \item \texttt{RouteRenderer} usa la forma de los tramos disponible en la red y dibuja la ruta con Matplotlib.
+    \item \texttt{--plot-out route.png --no-show} guarda la imagen sin abrir el visor.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}
+  \frametitle{El ejecutable abre el mapa en Windows}
+  \begin{enumerate}
+    \item \texttt{compilar\_windows.ps1} usa PyInstaller para reunir Python, las bibliotecas y la aplicación en un archivo.
+    \item Al abrirlo, \texttt{desktop\_entry.py} inicia Streamlit en el equipo o reutiliza una instancia disponible.
+    \item El navegador muestra el mapa. Las consultas de lugares, el mapa base y las redes nuevas requieren Internet.
+  \end{enumerate}
+  \begin{block}{De Plaza Norte a la UNI}
+    Podemos cambiar el criterio de ruta sin cambiar la interfaz. El planificador combina los objetos y entrega el recorrido que vemos en pantalla.
+  \end{block}
+\end{frame}
+
+\end{document}

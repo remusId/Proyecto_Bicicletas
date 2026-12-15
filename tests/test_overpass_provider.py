@@ -172,6 +172,39 @@ def test_overpass_retries_timeout(tmp_path, monkeypatch) -> None:
     assert len(calls) == 3
 
 
+def test_overpass_tries_get_and_moves_past_unusable_mirror(
+    tmp_path, monkeypatch, overpass_payload
+) -> None:
+    provider = _provider(tmp_path)
+    first, second = "https://first.example/api", "https://second.example/api"
+    provider._urls = (first, second)
+    calls = []
+
+    def html_response():
+        response = requests.Response()
+        response.status_code = 200
+        response._content = b"<html>Servicio temporalmente no disponible</html>"
+        return response
+
+    def post(url, data, timeout):
+        calls.append(("POST", url, data))
+        return html_response()
+
+    def get(url, params, timeout):
+        calls.append(("GET", url, params))
+        return html_response() if url == first else FakeResponse(200, overpass_payload)
+
+    monkeypatch.setattr(provider._session, "post", post)
+    monkeypatch.setattr(provider._session, "get", get)
+
+    assert provider._request("consulta") == overpass_payload
+    assert calls == [
+        (method, url, {"data": "consulta"})
+        for url in (first, second)
+        for method in ("POST", "GET")
+    ]
+
+
 def test_overpass_query_and_user_agent(tmp_path) -> None:
     provider = _provider(tmp_path)
     bbox = BoundingBox.from_points(Coordinate(40.4, -3.7), Coordinate(40.41, -3.69), margin_m=100.0)

@@ -319,7 +319,6 @@ class OverpassProvider(GraphProvider):
                 break
             endpoint_deadline = time.monotonic() + remaining / (len(self._urls) - index)
             attempts = 0
-            retryable = True
             for attempt in range(1, self._retries + 1):
                 remaining = endpoint_deadline - time.monotonic()
                 if remaining <= 0:
@@ -330,17 +329,30 @@ class OverpassProvider(GraphProvider):
                     response = self._session.post(
                         url, data={"data": query}, timeout=min(self._timeout_s, remaining)
                     )
+                    if response.status_code == 200:
+                        try:
+                            return self._decode(response)
+                        except ProviderUnavailableError:
+                            # Algunos servidores entregan HTML en POST y datos en GET.
+                            remaining = endpoint_deadline - time.monotonic()
+                            if remaining <= 0:
+                                raise
+                            response = self._session.get(
+                                url, params={"data": query}, timeout=min(self._timeout_s, remaining)
+                            )
+                        if response.status_code == 200:
+                            return self._decode(response)
+                except ProviderUnavailableError as exc:
+                    last_error = str(exc)
+                    break
                 except requests.Timeout:
                     last_error = "timeout"
                 except requests.RequestException:
                     last_error = "error de conexión"
                 else:
                     status = response.status_code
-                    if status == 200:
-                        return self._decode(response)
                     last_error = f"HTTP {status}"
                     if status != 429 and not 500 <= status < 600:
-                        retryable = False
                         break
                     retry_after = response.headers.get("Retry-After")
                     if status == 429 and retry_after is None:
@@ -357,8 +369,6 @@ class OverpassProvider(GraphProvider):
                 except ValueError:
                     host = "URL inválida"
                 tried.append(f"{host} ({attempts}, {last_error})")
-            if not retryable:
-                break
         raise ProviderUnavailableError(
             f"Overpass no está disponible tras {total} intentos. "
             f"Servidores probados: {', '.join(tried) or 'ninguno'}. "
@@ -374,10 +384,12 @@ class OverpassProvider(GraphProvider):
             raise ProviderUnavailableError(
                 "Overpass devolvió una respuesta que no es JSON válido."
             ) from exc
-        if not isinstance(payload, dict):
+        if not isinstance(payload, dict) or not isinstance(payload.get("elements"), list):
             raise ProviderUnavailableError(
                 "Overpass devolvió una respuesta con formato inesperado."
             )
+        if payload.get("remark"):
+            raise ProviderUnavailableError("Overpass devolvió una consulta incompleta.")
         return payload
 
     def _retry_delay(self, attempt: int, retry_after: str | None) -> float:

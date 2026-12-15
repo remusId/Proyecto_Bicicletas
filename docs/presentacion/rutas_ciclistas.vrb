@@ -1,0 +1,15 @@
+\frametitle{La terminal muestra un resumen y permite guardar un PNG}
+  \texttt{CliApp} recibe las coordenadas y las opciones del viaje. Usa el mismo planificador que la interfaz web.
+  \begin{block}{Dos pasos en la terminal}
+\small
+\begin{verbatim}
+planner.prefetch(origin, dest)
+...
+result = planner.plan_with_alternatives(origin, dest)
+\end{verbatim}
+  \end{block}
+  \begin{itemize}
+    \item La terminal imprime la distancia, la duración y los nodos explorados.
+    \item \texttt{RouteRenderer} usa la forma de los tramos disponible en la red y dibuja la ruta con Matplotlib.
+    \item \texttt{--plot-out route.png --no-show} guarda la imagen sin abrir el visor.
+  \end{itemize}

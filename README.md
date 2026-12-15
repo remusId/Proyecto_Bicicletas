@@ -28,7 +28,7 @@ perfiles de coste, dos algoritmos, interfaz Streamlit/Folium y CLI.
 
 ### Para compartir en Windows x64
 
-Comparte el ejecutable generado en `dist/escritorio/RutasCiclistas.exe`.
+Comparte el ejecutable generado en `dist/escritorio/RutasCiclistas-Windows.exe`.
 La persona que lo recibe hace doble clic
 y la app se abre en el navegador. Python y las dependencias vienen incluidos.
 El mapa base, la búsqueda y la descarga inicial de grafos necesitan Internet.

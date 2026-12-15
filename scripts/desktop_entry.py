@@ -8,7 +8,6 @@ import socket
 import sys
 import time
 import traceback
-import webbrowser
 from contextlib import suppress
 from pathlib import Path
 from threading import Thread
@@ -28,7 +27,9 @@ def show_message(message: str) -> None:
 
 def open_app(port: int) -> None:
     url = f"http://127.0.0.1:{port}"
-    if not webbrowser.open(url):
+    try:
+        os.startfile(url)
+    except OSError:
         show_message(f"Abre {url} en tu navegador.")
 
 
@@ -110,6 +111,7 @@ def run(data_dir: Path, endpoint: Path) -> None:
             "global.developmentMode": False,
             "server.address": "127.0.0.1",
             "server.port": port,
+            "server.baseUrlPath": "",
             "server.headless": True,
             "server.fileWatcherType": "none",
             "browser.gatherUsageStats": False,

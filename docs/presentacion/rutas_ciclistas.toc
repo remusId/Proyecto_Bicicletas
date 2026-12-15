@@ -1,0 +1,5 @@
+\babel@toc {spanish}{}\relax 
+\beamer@sectionintoc {1}{Datos de la red}{2}{0}{1}
+\beamer@sectionintoc {2}{Coste y búsqueda}{5}{0}{2}
+\beamer@sectionintoc {3}{Planificación}{9}{0}{3}
+\beamer@sectionintoc {4}{Interfaces y distribución}{13}{0}{4}
